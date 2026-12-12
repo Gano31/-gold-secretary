@@ -1,0 +1,23 @@
+# ความลับ (ห้ามขึ้น GitHub)
+.env
+.env.*
+!.env.example
+
+# ฐานข้อมูลและ log ของผู้ใช้
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# ไฟล์ที่สร้างอัตโนมัติ
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# ตั้งค่าเฉพาะเครื่อง
+.vscode/
+
+# บันทึกส่วนตัว
+docs/private/

@@ -1,0 +1,111 @@
+import logging
+import sys
+import threading
+import time
+
+import config
+from bot.handlers import SecretaryBot
+from bot.telegram_api import TelegramAPI, TelegramError
+from data.mt5 import MT5Provider
+from data.provider import ProviderError
+from services.alert_engine import AlertEngine
+from services.news_calendar import NewsNotifier, load_events
+from services.news_data import CpiProvider
+from storage.db import Database
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logging.getLogger("urllib3").setLevel(logging.WARNING)
+log = logging.getLogger("main")
+
+
+def load_news_events():
+    try:
+        events = load_events(config.NEWS_FILE)
+        log.info("โหลดปฏิทินข่าว %d รายการ", len(events))
+        return events
+    except FileNotFoundError:
+        log.warning("ไม่พบไฟล์ปฏิทินข่าว %s (ระบบแจ้งเตือนข่าวจะไม่ทำงาน)", config.NEWS_FILE)
+    except ValueError as e:
+        log.error("ไฟล์ปฏิทินข่าวผิดรูปแบบ: %s (ระบบแจ้งเตือนข่าวจะไม่ทำงานจนกว่าจะแก้)", e)
+    return []
+
+
+def skip_pending_updates(api):
+    """ไม่รันคำสั่งที่ค้างตอนบอทปิด"""
+    try:
+        pending = api.get_updates(offset=-1, timeout=0)
+    except TelegramError as e:
+        log.warning("เช็กข้อความค้างไม่สำเร็จ: %s", e)
+        return None
+    return pending[-1]["update_id"] + 1 if pending else None
+
+
+def main():
+    try:
+        api = TelegramAPI(config.TELEGRAM_TOKEN)
+        db = Database(config.DB_PATH)
+        provider = MT5Provider(config.MT5_SYMBOL, path=config.MT5_PATH, login=config.MT5_LOGIN,
+                               password=config.MT5_PASSWORD, server=config.MT5_SERVER)
+        provider.connect()
+    except (TelegramError, ProviderError) as e:
+        log.error("เริ่มระบบไม่ได้: %s", e)
+        sys.exit(1)
+    log.info("เชื่อม MT5 สำเร็จ: %s", provider.terminal_info())
+
+    def send_html(chat_id, text, reply_markup=None):
+        api.send(chat_id, text, reply_markup=reply_markup, parse_mode="HTML")
+
+    def edit_html(chat_id, message_id, text, reply_markup=None):
+        return api.edit_message_text(chat_id, message_id, text, reply_markup=reply_markup, parse_mode="HTML")
+
+    if config.TELEGRAM_OWNER_ID is not None:
+        db.register_chat(config.TELEGRAM_OWNER_ID)
+
+    engine = AlertEngine(db, provider, send_html, stale_after=config.STALE_AFTER_SECONDS,
+                         poll_seconds=config.POLL_SECONDS, reconnect_seconds=config.RECONNECT_SECONDS,
+                         heartbeat_seconds=config.HEARTBEAT_SECONDS)
+    notifier = NewsNotifier(db, load_news_events(), send_html,
+                            extra_chat_ids=[config.TELEGRAM_OWNER_ID], offset_hours=config.TZ_OFFSET_HOURS,
+                            data_provider=CpiProvider(api_key=config.BLS_API_KEY))
+    bot = SecretaryBot(db, send_html, provider, notifier, owner_id=config.TELEGRAM_OWNER_ID,
+                       edit=edit_html, answer=api.answer_callback_query,
+                       tz_offset_hours=config.TZ_OFFSET_HOURS,
+                       symbol=config.MT5_SYMBOL, near_default=config.NEAR_DEFAULT_DOLLARS,
+                       stale_after=config.STALE_AFTER_SECONDS, max_alerts=config.MAX_ALERTS_PER_CHAT)
+
+    threading.Thread(target=engine.run_forever, daemon=True, name="alert-engine").start()
+    threading.Thread(target=notifier.run_forever, args=(config.NEWS_CHECK_SECONDS,),
+                     daemon=True, name="news-notifier").start()
+
+    try:
+        api.set_commands([
+            ("alert", "ตั้งแจ้งเตือนราคา"), ("alerts", "ดูแจ้งเตือนที่ตั้งไว้"), ("delete", "ลบแจ้งเตือน"),
+            ("price", "ดูราคาปัจจุบัน"), ("today", "ข้อมูลรายวัน/เทรนด์"), ("news", "ข่าวที่จะมาถึง"),
+            ("cancel", "ยกเลิกการตั้งแจ้งเตือนที่ค้างอยู่"), ("help", "เมนูหลัก/วิธีใช้")])
+    except TelegramError as e:
+        log.warning("ตั้งเมนูคำสั่งไม่สำเร็จ (ไม่กระทบการทำงาน): %s", e)
+
+    offset = skip_pending_updates(api)
+    log.info("ระบบพร้อมทำงาน — เปิด Telegram แล้วพิมพ์ /start ที่บอท (กด Ctrl+C เพื่อหยุด)")
+    try:
+        while True:
+            try:
+                updates = api.get_updates(offset, timeout=30)
+            except TelegramError as e:
+                log.warning("รับข้อความไม่สำเร็จ: %s (ลองใหม่ใน 5 วินาที)", e)
+                time.sleep(5)
+                continue
+            for update in updates:
+                offset = update["update_id"] + 1
+                bot.handle_update(update)
+    except KeyboardInterrupt:
+        log.info("กำลังหยุดระบบ...")
+    finally:
+        engine.stop()
+        notifier.stop()
+        provider.shutdown()
+        db.close()
+
+
+if __name__ == "__main__":
+    main()

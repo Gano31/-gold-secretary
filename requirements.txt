@@ -1,0 +1,4 @@
+requests
+python-dotenv
+MetaTrader5; sys_platform == "win32"
+pytest

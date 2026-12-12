@@ -1,0 +1,9 @@
+{
+  "_comment": "เวลาเป็น UTC · type: CPI, NFP, FOMC, PCE · forecast/previous กรอกเอง · CPI ต้องมี ref_year, ref_month (เดือนของตัวเลข)",
+  "events": [
+    {"id": "nfp-2026-12-04", "type": "NFP", "title": "ตัวเลขการจ้างงานนอกภาคเกษตร (NFP) เดือน พ.ย.", "time_utc": "2026-12-04T13:30:00Z", "impact": "high"},
+    {"id": "cpi-2026-12-10", "type": "CPI", "title": "ดัชนีราคาผู้บริโภค (CPI) สหรัฐ เดือน พ.ย.", "time_utc": "2026-12-10T13:30:00Z", "impact": "high", "ref_year": 2026, "ref_month": 11, "forecast": null, "previous": null},
+    {"id": "nfp-2027-01-08", "type": "NFP", "title": "ตัวเลขการจ้างงานนอกภาคเกษตร (NFP) เดือน ธ.ค.", "time_utc": "2027-01-08T13:30:00Z", "impact": "high"},
+    {"id": "cpi-2027-01-13", "type": "CPI", "title": "ดัชนีราคาผู้บริโภค (CPI) สหรัฐ เดือน ธ.ค.", "time_utc": "2027-01-13T13:30:00Z", "impact": "high", "ref_year": 2026, "ref_month": 12, "forecast": null, "previous": null}
+  ]
+}
