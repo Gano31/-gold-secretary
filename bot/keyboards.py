@@ -15,6 +15,8 @@ DEL_YES = "g:del:yes:"  # ต่อด้วย alert id
 HOWTO = "g:howto"
 FLOW = "g:af:"  # action:fid[:value]
 
+ADMIN = "g:adm:"  # ok|no|rmask|rm:<chat_id>, list:<หน้า>
+
 MAX_CALLBACK_BYTES = 64
 
 
@@ -176,6 +178,36 @@ def after_cancel():
 
 def expired():
     return _kb([_b("➕ ตั้งแจ้งเตือนใหม่", ALERT_NEW), _b("🏠 เมนูหลัก", MENU)])
+
+
+def access_request(chat_id):
+    return _kb([_b("✅ อนุมัติ", f"{ADMIN}ok:{chat_id}"), _b("❌ ปฏิเสธ", f"{ADMIN}no:{chat_id}")])
+
+
+def users(shown, page, pages):
+    rows = []
+    for user in shown:
+        chat_id, name = user["chat_id"], (user["name"] or str(user["chat_id"]))[:30]
+        if user["status"] == "approved":
+            rows.append([_b(f"🗑️ ถอนสิทธิ์ {name}", f"{ADMIN}rmask:{chat_id}")])
+        else:
+            rows.append([_b(f"✅ อนุมัติ {name}", f"{ADMIN}ok:{chat_id}")])
+    nav = []
+    if page > 0:
+        nav.append(_b("⬅️ ก่อนหน้า", f"{ADMIN}list:{page - 1}"))
+    if page < pages - 1:
+        nav.append(_b("ถัดไป ➡️", f"{ADMIN}list:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    return _kb(*rows)
+
+
+def access_remove(chat_id):
+    return _kb([_b("✅ ยืนยันถอนสิทธิ์", f"{ADMIN}rm:{chat_id}")], [_b("⬅️ กลับ", f"{ADMIN}list:0")])
+
+
+def users_link():
+    return _kb([_b("👥 รายชื่อผู้ใช้", f"{ADMIN}list:0")])
 
 
 def all_callback_data(markup):

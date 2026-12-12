@@ -5,8 +5,10 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from bot import keyboards, messages
+from bot.access import AccessMixin
 from bot.alert_flow import (STEP_EDIT, STEP_NAME_CHOICE, STEP_NAME_TEXT, STEP_NEAR_CHOICE, STEP_NEAR_TEXT,
                             STEP_PRICE, STEP_REVIEW, TEXT_STEPS, FlowStore)
+from bot.reply import Reply
 from bot.telegram_api import TelegramError
 from data import daily
 from data.provider import ProviderError
@@ -27,17 +29,6 @@ def parse_number(text):
     return value if math.isfinite(value) else None
 
 
-class Reply(str):
-
-    def __new__(cls, text="", markup=None, *, edit=False, toast=None, toast_alert=False):
-        obj = super().__new__(cls, text)
-        obj.markup = markup
-        obj.edit = edit
-        obj.toast = toast
-        obj.toast_alert = toast_alert
-        return obj
-
-
 class _Rejected(Exception):
 
     def __init__(self, text):
@@ -45,8 +36,8 @@ class _Rejected(Exception):
         self.text = text
 
 
-class SecretaryBot:
-    def __init__(self, db, send, provider, notifier, *, owner_id=None, symbol="XAUUSD",
+class SecretaryBot(AccessMixin):
+    def __init__(self, db, send, provider, notifier, *, owner_ids=(), symbol="XAUUSD",
                  near_default=2.0, stale_after=60.0, max_alerts=20, now=time.time,
                  edit=None, answer=None, tz_offset_hours=7.0, flow_ttl=600.0):
         self.db = db
@@ -55,7 +46,7 @@ class SecretaryBot:
         self.answer = answer            # answer(callback_query_id, text=None, show_alert=False)
         self.provider = provider
         self.notifier = notifier
-        self.owner_id = owner_id
+        self.owner_ids = set(owner_ids)     # ว่าง = ใครก็ใช้ได้
         self.symbol = symbol
         self.near_default = near_default
         self.stale_after = stale_after
@@ -76,12 +67,20 @@ class SecretaryBot:
         if text is None or chat_id is None:
             return
         try:
-            reply = self.handle_message(chat_id, text)
+            reply = self.handle_message(chat_id, text, self._display_name(message))
         except Exception:
             log.exception("จัดการข้อความผิดพลาด")
             reply = Reply(messages.internal_error())
         if reply:
             self._deliver(chat_id, reply)
+
+    @staticmethod
+    def _display_name(message):
+        chat, sender = message.get("chat") or {}, message.get("from") or {}
+        name = chat.get("title") or " ".join(filter(None, [sender.get("first_name"), sender.get("last_name")]))
+        if sender.get("username"):
+            name = f"{name} @{sender['username']}"
+        return name.strip()
 
     def _deliver(self, chat_id, reply):
         try:
@@ -131,10 +130,10 @@ class SecretaryBot:
         finally:
             self._answer(callback_id, toast, reply.toast_alert)
 
-    def handle_message(self, chat_id, text):
-        if self.owner_id is not None and chat_id != self.owner_id:
-            log.warning("ข้อความจากแชทที่ไม่ใช่เจ้าของ: chat_id=%s", chat_id)
-            return Reply(messages.not_owner())
+    def handle_message(self, chat_id, text, name=""):
+        if not self.is_allowed(chat_id):
+            log.warning("ข้อความจากแชทที่ยังไม่ได้รับอนุมัติ: chat_id=%s", chat_id)
+            return self._request_access(chat_id, text, name)
 
         parts = text.strip().split()
         if not parts:
@@ -154,10 +153,12 @@ class SecretaryBot:
         if command in ("/start", "/help", "/menu"):
             self.db.register_chat(chat_id)
             return self._page_help()
+        if command == "/users" and self.is_admin(chat_id):
+            return self._page_users()
         handlers = {
             "/alert": self._alert, "/alerts": self._alerts, "/delete": self._delete,
             "/price": self._price, "/today": self._today, "/news": self._news,
-            "/newssample": self._news_sample,
+            "/newssample": self._news_sample, "/newsresult": self._news_result,
         }
         handler = handlers.get(command)
         if handler is None:
@@ -211,7 +212,10 @@ class SecretaryBot:
         return self._page_news(0)
 
     def _news_sample(self, chat_id, args):
-        return Reply(self.notifier.sample_text())
+        return Reply(self.notifier.sample_text(result=args[:1] == ["result"]))
+
+    def _news_result(self, chat_id, args):
+        return Reply(self.notifier.sample_text(result=True))
 
     def _cancel_command(self, chat_id):
         if self.flows.clear(chat_id):
@@ -473,8 +477,8 @@ class SecretaryBot:
         return Reply(messages.flow_expired(), keyboards.expired(), edit=True, toast="ปุ่มนี้หมดอายุแล้ว")
 
     def handle_callback(self, chat_id, data):
-        if self.owner_id is not None and chat_id != self.owner_id:
-            log.warning("ปุ่มจากแชทที่ไม่ใช่เจ้าของ: chat_id=%s", chat_id)
+        if not self.is_allowed(chat_id):
+            log.warning("ปุ่มจากแชทที่ยังไม่ได้รับอนุมัติ: chat_id=%s", chat_id)
             return Reply("", toast=messages.not_owner(), toast_alert=True)
         parts = (data or "").split(":")
         if len(parts) < 2 or parts[0] != "g":
@@ -515,6 +519,8 @@ class SecretaryBot:
                     return shown(self._page_del_ask(chat_id, int(args[1])), True)
                 if args[0] == "yes":
                     return shown(self._delete_now(chat_id, int(args[1])), True)
+        elif page == "adm":
+            return self._cb_admin(chat_id, args)
         elif page == "af":
             return self._cb_flow(chat_id, args)
         return Reply("", toast="ปุ่มนี้ไม่รองรับแล้ว", toast_alert=True)

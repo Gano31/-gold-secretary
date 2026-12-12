@@ -113,7 +113,7 @@ def make_bot(price=3522.55, owner_id=None, max_alerts=3, near_default=2.0, event
     db, provider, tg = make_db(), FakeProvider(price), Telegram()
     notifier = NewsNotifier(db, list(events), tg, clock=clock) if clock else NewsNotifier(db, list(events), tg)
     kwargs = {"now": clock} if clock else {}
-    bot = SecretaryBot(db, tg, provider, notifier, owner_id=owner_id, near_default=near_default,
+    bot = SecretaryBot(db, tg, provider, notifier, owner_ids=[owner_id] if owner_id else [], near_default=near_default,
                        stale_after=60.0, max_alerts=max_alerts, edit=tg.edit, answer=tg.answer, **kwargs)
     return bot, db, provider, tg
 

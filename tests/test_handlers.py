@@ -6,7 +6,7 @@ from tests.helpers import FakeProvider, Outbox, bar, make_db
 def make_bot(price=3522.55, owner_id=None):
     db, provider, outbox = make_db(), FakeProvider(price), Outbox()
     notifier = NewsNotifier(db, [], outbox)
-    bot = SecretaryBot(db, outbox, provider, notifier, owner_id=owner_id, near_default=2.0,
+    bot = SecretaryBot(db, outbox, provider, notifier, owner_ids=[owner_id] if owner_id else [], near_default=2.0,
                        stale_after=60.0, max_alerts=3)
     return bot, db, provider, outbox
 
@@ -125,3 +125,13 @@ def test_handle_update_sends_reply_and_survives_errors():
     db.close()  # จำลอง DB พัง
     bot.handle_update({"update_id": 4, "message": {"chat": {"id": 5}, "text": "/alerts"}})
     assert "ข้อผิดพลาดภายใน" in outbox.sent[-1][1]
+
+
+def test_multiple_owners():
+    bot, db, provider, outbox = make_bot()
+    bot.owner_ids = {99, 100}
+    assert "#1" in bot.handle_message(99, "/alert 3500")
+    assert "#2" in bot.handle_message(100, "/alert 3500")
+    bot.handle_message(5, "/alert 3500")
+    assert db.count_active_alerts(5) == 0
+    db.close()

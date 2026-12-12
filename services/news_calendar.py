@@ -1,4 +1,4 @@
-# ปฏิทินข่าว: แจ้งก่อนประกาศ 1 วัน และ 15 นาที
+# ปฏิทินข่าว: แจ้งก่อนประกาศ 1 วัน, 15 นาที และสรุปผลเมื่อตัวเลขออก
 import json
 import logging
 import threading
@@ -13,9 +13,11 @@ log = logging.getLogger(__name__)
 
 DAY_BEFORE = "day_before"
 SOON = "soon"
+RESULT = "result"
 
 RECENT_HOURS = 24  # ประกาศแล้วยังโชว์ใน /news
-ACTUAL_SOURCE_TYPES = ("CPI",)  # ข่าวที่ดึงค่าจริงได้
+RESULT_HOURS = 6  # รอตัวเลขจริงเพื่อส่งสรุปผลนานสุดเท่านี้
+ACTUAL_SOURCE_TYPES = ("CPI", "NFP")  # ข่าวที่ดึงค่าจริงได้
 
 _WEEKDAYS_TH = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."]
 _MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
@@ -34,6 +36,7 @@ class Event:
     forecast: Optional[float] = None
     previous: Optional[float] = None
     unit: str = "%"
+    actual: Optional[float] = None  # กรอกเองได้ ใช้แทนค่าจาก BLS
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class NewsLine:
     actual_supported: bool
     seconds_until: float  # ติดลบ = ประกาศแล้ว
     unit: str = "%"
+    effect: Optional[dict] = None
 
 
 def _opt_number(raw, key, no):
@@ -95,7 +99,8 @@ def load_events(path):
                           ref_year=ref_year, ref_month=ref_month,
                           forecast=_opt_number(raw, "forecast", i + 1),
                           previous=_opt_number(raw, "previous", i + 1),
-                          unit=str(raw.get("unit", "%")))
+                          unit=str(raw.get("unit", "K" if str(raw["type"]).upper() == "NFP" else "%")),
+                          actual=_opt_number(raw, "actual", i + 1))
         except KeyError as e:
             raise ValueError(f"ข่าวลำดับที่ {i + 1} ขาดฟิลด์ {e}") from None
         if event.id in seen:
@@ -154,13 +159,18 @@ class NewsNotifier:
         """previous ในไฟล์ปฏิทินมาก่อนค่าจาก BLS"""
         now = now or self._clock()
         previous, actual = event.previous, None
-        if self._can_fetch_actual(event) and now >= event.time_utc:
+        released = now >= event.time_utc
+        if released and event.actual is not None:
+            actual = event.actual
+        if released and self._can_fetch_actual(event) and (actual is None or previous is None):
             try:
-                snap = self.data_provider.get(event.ref_year, event.ref_month)
+                kind = () if event.type == "CPI" else (event.type,)
+                snap = self.data_provider.get(event.ref_year, event.ref_month, *kind)
             except Exception:
                 log.exception("ดึงตัวเลขจริงของ %s ผิดพลาด (ข้าม)", event.id)
                 snap = {}
-            actual = snap.get("actual")
+            if actual is None:
+                actual = snap.get("actual")
             if previous is None:
                 previous = snap.get("previous")
         return event.forecast, previous, actual
@@ -170,7 +180,8 @@ class NewsNotifier:
         return NewsLine(title=event.title, when=format_thai_datetime(event.time_utc, self.offset_hours),
                         impact=event.impact, forecast=forecast, previous=previous, actual=actual,
                         actual_supported=self._can_fetch_actual(event),
-                        seconds_until=(event.time_utc - now).total_seconds(), unit=event.unit)
+                        seconds_until=(event.time_utc - now).total_seconds(), unit=event.unit,
+                        effect=news_templates.result_effect(event.type, actual, forecast, previous))
 
     def overview_items(self, now=None, days=14):
         now = now or self._clock()
@@ -183,8 +194,12 @@ class NewsNotifier:
         figures = self._line(event, self._clock())
         return builder(event.title, when, tpl, news_templates.DISCLAIMER, figures=figures)
 
-    def sample_text(self):
+    def sample_text(self, result=False):
         """ใช้กับ /newssample"""
+        if result:
+            ev = Event(id="sample", type="CPI", title="(ตัวอย่าง) ดัชนีราคาผู้บริโภค (CPI)",
+                       time_utc=self._clock(), forecast=3.0, previous=2.9, actual=3.2)
+            return messages.news_result(self._line(ev, self._clock()), news_templates.DISCLAIMER)
         ev = Event(id="sample", type="CPI", title="(ตัวอย่าง) ดัชนีราคาผู้บริโภค (CPI)",
                    time_utc=self._clock() + timedelta(minutes=15), forecast=2.9, previous=3.0)
         return self.build_text(ev, SOON)
@@ -196,13 +211,20 @@ class NewsNotifier:
         now = now or self._clock()
         chats = self.recipients()
         sent = 0
-        for event, kind in self.due(now):
+        released = [(e, RESULT) for e in self.recent(now, RESULT_HOURS)]
+        for event, kind in self.due(now) + released:
             text = None
             for chat_id in chats:
                 if self.db.news_was_sent(event.id, kind, chat_id):
                     continue
                 if text is None:
-                    text = self.build_text(event, kind)
+                    if kind == RESULT:
+                        line = self._line(event, now)
+                        if line.actual is None:
+                            break  # ตัวเลขยังไม่ออก รอบหน้าเช็กใหม่
+                        text = messages.news_result(line, news_templates.DISCLAIMER)
+                    else:
+                        text = self.build_text(event, kind)
                 try:
                     self.notify(chat_id, text)
                 except Exception as e:  # ไม่ mark รอบหน้าลองใหม่

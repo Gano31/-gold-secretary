@@ -476,7 +476,10 @@ _IMPACT_BADGE = {"high": "🔴 HIGH IMPACT", "medium": "🟠 MEDIUM IMPACT", "lo
 def _num(value, unit):
     if value is None:
         return "—"
-    return f"{value:.1f}{unit}" if unit == "%" else f"{value:g}{unit}"
+    if unit != "%":
+        return f"{value:g}{unit}"
+    text = f"{value:.2f}"
+    return (text[:-1] if text.endswith("0") else text) + unit
 
 
 def _countdown(seconds):
@@ -488,7 +491,7 @@ def _countdown(seconds):
 
 def _figures_line(item, with_actual=True):
     """คืน None ถ้าไม่มีตัวเลข"""
-    show_actual = with_actual and item.actual_supported
+    show_actual = with_actual and (item.actual_supported or item.actual is not None)
     if item.forecast is None and item.previous is None and not show_actual:
         return None
     parts = [f"คาดการณ์ {_num(item.forecast, item.unit)}", f"ก่อนหน้า {_num(item.previous, item.unit)}"]
@@ -501,7 +504,7 @@ def _news_status(item):
     if item.actual is not None:
         if item.forecast is None:
             return "✅ ประกาศแล้ว"
-        diff = round(item.actual - item.forecast, 1)
+        diff = round(item.actual - item.forecast, 2)
         if diff > 0:
             return f"✅ ประกาศแล้ว · ▲ สูงกว่าคาด {diff:+g}"
         if diff < 0:
@@ -528,6 +531,8 @@ def news_card(item, position, total):
     if item.actual_supported or item.actual is not None:
         lines.append(f"Actual     <code>{_num(item.actual, item.unit)}</code>")
     lines += [LINE, f"<b>{_news_status(item)}</b>"]
+    if item.effect:
+        lines.append(f"ผลต่อทอง: {_e(item.effect['gold'])}")
     return "\n".join(lines)
 
 
@@ -563,18 +568,74 @@ def news_soon(title, thai_time, tpl, disclaimer, figures=None):
     return "\n".join(head + _news_body(title, thai_time, tpl, disclaimer, figures))
 
 
+def news_result(item, disclaimer):
+    lines = [_head("📊", "NEWS RESULT"), f"<b>{_e(item.title)}</b>", f"{_e(item.when)} (เวลาไทย)", LINE,
+             f"จริง <b>{_num(item.actual, item.unit)}</b>",
+             f"คาดการณ์ {_num(item.forecast, item.unit)} | ก่อนหน้า {_num(item.previous, item.unit)}"]
+    effect = item.effect
+    if effect:
+        diff = f" ({effect['diff']:+g})" if effect["diff"] else ""
+        lines += [LINE, f"ผล: <b>{_e(effect['verdict'])}</b>{diff}", f"ผลต่อทอง: <b>{_e(effect['gold'])}</b>",
+                  f"เพราะ{_e(effect['why'])}"]
+        if item.forecast is None:
+            lines.append("หมายเหตุ: ยังไม่มีค่าคาดการณ์ จึงเทียบกับครั้งก่อน")
+    lines += ["ช่วงแรกราคาอาจสวิงสองทางก่อนเลือกทิศ", "", f"<i>{_e(disclaimer)}</i>"]
+    return "\n".join(lines)
+
+
 def news_overview(items):
     if not items:
         return "\n".join([_head("📰", "ECONOMIC NEWS", "🕐 THAI TIME"), LINE,
                           "📭 <b>ไม่มีข่าวสำคัญ</b>",
-                          "ไม่มีข่าวในไฟล์ปฏิทินสำหรับ 14 วันข้างหน้า (ตรวจ data/news_calendar.json)"])
+                          "ยังไม่มีข่าวสำคัญในช่วง 14 วันข้างหน้า"])
     blocks = [f"{_head('📰', 'ECONOMIC NEWS', '🕐 THAI TIME')}\n{LINE}"]
     blocks += [_news_block(item) for item in items]
     return "\n\n".join(blocks)
 
 
 def not_owner():
-    return "บอทนี้เป็นส่วนตัว ไม่เปิดให้ใช้งานจากบัญชีนี้"
+    return "บอทนี้เป็นส่วนตัว พิมพ์ /start เพื่อขอสิทธิ์ใช้งาน"
+
+
+def _who(chat_id, name):
+    return f"{_e(name) or 'ไม่มีชื่อ'} (<code>{chat_id}</code>)"
+
+
+def access_waiting():
+    return "⏳ ส่งคำขอใช้งานแล้ว รอแอดมินอนุมัติ"
+
+
+def access_blocked():
+    return "บัญชีนี้ไม่ได้รับสิทธิ์ใช้งาน"
+
+
+def access_granted():
+    return "✅ ได้รับอนุมัติแล้ว เริ่มใช้งานได้เลย"
+
+
+def access_request(chat_id, name):
+    return "\n".join([_head("👤", "ACCESS REQUEST"), _who(chat_id, name), "ขอใช้งานบอท"])
+
+
+def access_decided(user, approved):
+    result = "✅ อนุมัติ" if approved else "❌ ไม่ให้สิทธิ์"
+    return f"{result}: {_who(user['chat_id'], user['name'])}"
+
+
+def access_remove_confirm(user):
+    return "\n".join([f"ถอนสิทธิ์ {_who(user['chat_id'], user['name'])} ?",
+                      "แจ้งเตือนที่ผู้ใช้นี้ตั้งไว้จะถูกลบด้วย"])
+
+
+def users_list(users, shown, page, pages):
+    if not users:
+        return "\n".join([_head("👥", "USERS"), "ยังไม่มีผู้ขอใช้งาน"])
+    approved = sum(u["status"] == "approved" for u in users)
+    pending = sum(u["status"] == "pending" for u in users)
+    icons = {"pending": "⏳", "approved": "✅", "blocked": "⛔"}
+    lines = [_head("👥", "USERS"), f"ใช้งานอยู่ {approved} · รออนุมัติ {pending} · หน้า {page + 1}/{pages}", LINE]
+    lines += [f"{icons[u['status']]} {_who(u['chat_id'], u['name'])}" for u in shown]
+    return "\n".join(lines)
 
 
 def unknown_command():

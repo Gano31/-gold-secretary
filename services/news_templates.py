@@ -53,5 +53,31 @@ _GENERIC = {
 }
 
 
+_INFLATION = ("ตลาดคาดว่า Fed จะลดดอกเบี้ยช้าลง ดอลลาร์จึงมักแข็ง",
+              "ตลาดคาดว่า Fed มีโอกาสลดดอกเบี้ยมากขึ้น ดอลลาร์จึงมักอ่อน")
+_JOBS = ("แรงงานแข็งแกร่ง Fed ไม่ต้องรีบลดดอกเบี้ย ดอลลาร์จึงมักแข็ง",
+         "แรงงานอ่อนแอลง ตลาดคาดว่า Fed มีโอกาสลดดอกเบี้ย ดอลลาร์จึงมักอ่อน")
+_RATE = ("ดอกเบี้ยสูงกว่าที่คาด ดอลลาร์จึงมักแข็ง", "ดอกเบี้ยต่ำกว่าที่คาด ดอลลาร์จึงมักอ่อน")
+
+# (เหตุผลเมื่อตัวเลขสูงกว่า, เมื่อต่ำกว่า) ทุกประเภทในนี้: สูงกว่า = มักกดดันทอง
+_REASONS = {"CPI": _INFLATION, "PCE": _INFLATION, "NFP": _JOBS, "FOMC": _RATE}
+
+
+def result_effect(event_type, actual, forecast, previous):
+    """เทียบค่าจริงกับคาดการณ์ (ไม่มีก็เทียบครั้งก่อน) คืน None ถ้าสรุปไม่ได้"""
+    reasons = _REASONS.get((event_type or "").upper())
+    base = forecast if forecast is not None else previous
+    if reasons is None or actual is None or base is None:
+        return None
+    diff = round(actual - base, 2)
+    against = "คาด" if forecast is not None else "ครั้งก่อน"
+    if diff > 0:
+        return {"diff": diff, "verdict": f"สูงกว่า{against}", "gold": "🔻 มักกดดันทองระยะสั้น", "why": reasons[0]}
+    if diff < 0:
+        return {"diff": diff, "verdict": f"ต่ำกว่า{against}", "gold": "🔺 มักหนุนทองระยะสั้น", "why": reasons[1]}
+    return {"diff": 0, "verdict": f"เท่ากับ{against}", "gold": "➖ แรงกระทบมักจำกัด",
+            "why": "ตลาดรับรู้ตัวเลขไปก่อนแล้ว ให้ดูรายละเอียดอื่นในรายงาน"}
+
+
 def template_for(event_type):
     return TEMPLATES.get((event_type or "").upper(), _GENERIC)

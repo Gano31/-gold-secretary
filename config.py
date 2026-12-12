@@ -21,8 +21,8 @@ def _float(name, default):
 
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
-# ถ้าใส่ บอทจะตอบเฉพาะ id นี้
-TELEGRAM_OWNER_ID = _int_or_none(os.getenv("TELEGRAM_OWNER_ID"))
+# แอดมิน (หลายคนคั่นด้วย ,) คนอื่นต้องได้รับอนุมัติก่อน ถ้าเว้นว่างใครก็ใช้ได้
+TELEGRAM_OWNER_IDS = [int(x) for x in os.getenv("TELEGRAM_OWNER_ID", "").split(",") if x.strip()]
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(BASE_DIR, "secretary.db"))
 

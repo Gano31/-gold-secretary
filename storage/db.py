@@ -9,6 +9,13 @@ CREATE TABLE IF NOT EXISTS chats (
     chat_id    INTEGER PRIMARY KEY,
     first_seen REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+    chat_id      INTEGER PRIMARY KEY,
+    name         TEXT    NOT NULL DEFAULT '',
+    status       TEXT    NOT NULL CHECK (status IN ('pending', 'approved', 'blocked')),
+    requested_at REAL    NOT NULL,
+    decided_at   REAL
+);
 CREATE TABLE IF NOT EXISTS alerts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id       INTEGER NOT NULL,
@@ -84,6 +91,46 @@ class Database:
     def chat_ids(self):
         with self._lock:
             return [r["chat_id"] for r in self._conn.execute("SELECT chat_id FROM chats ORDER BY chat_id")]
+
+    def remove_chat(self, chat_id):
+        """เลิกส่งข่าว และลบแจ้งเตือนที่ค้างอยู่"""
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM chats WHERE chat_id = ?", (chat_id,))
+            self._conn.execute("DELETE FROM alerts WHERE chat_id = ? AND status = 'active'", (chat_id,))
+
+    def keep_chats(self, admin_ids):
+        """เหลือผู้รับข่าวเฉพาะแอดมินและผู้ที่ได้รับอนุมัติ"""
+        with self._lock, self._conn:
+            marks = ",".join("?" * len(admin_ids))
+            self._conn.execute(
+                f"DELETE FROM chats WHERE chat_id NOT IN ({marks})"
+                " AND chat_id NOT IN (SELECT chat_id FROM users WHERE status = 'approved')", tuple(admin_ids))
+
+    def add_access_request(self, chat_id, name, now=None):
+        """คืน True เฉพาะคำขอใหม่"""
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO users (chat_id, name, status, requested_at) VALUES (?, ?, 'pending', ?)",
+                (chat_id, name, now if now is not None else time.time()))
+            return cur.rowcount > 0
+
+    def get_user(self, chat_id):
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM users WHERE chat_id = ?", (chat_id,)).fetchone()
+        return dict(row) if row else None
+
+    def set_user_status(self, chat_id, status, now=None):
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE users SET status = ?, decided_at = ? WHERE chat_id = ?",
+                               (status, now if now is not None else time.time(), chat_id))
+
+    def list_users(self):
+        """รออนุมัติขึ้นก่อน"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM users ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,"
+                " requested_at, chat_id").fetchall()
+        return [dict(r) for r in rows]
 
     def add_alert(self, chat_id, level, side, near_dollars, label, created_price,
                   now=None, near_sent=False):

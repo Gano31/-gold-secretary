@@ -118,5 +118,9 @@ class TelegramAPI:
             payload["offset"] = offset
         return self._call("getUpdates", payload, timeout=timeout + 10)
 
-    def set_commands(self, commands):
-        self._call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in commands]})
+    def set_commands(self, commands, chat_id=None):
+        """ใส่ chat_id = เมนูเฉพาะแชทนั้น"""
+        payload = {"commands": [{"command": c, "description": d} for c, d in commands]}
+        if chat_id is not None:
+            payload["scope"] = {"type": "chat", "chat_id": chat_id}
+        self._call("setMyCommands", payload)
