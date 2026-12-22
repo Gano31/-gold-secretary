@@ -158,7 +158,7 @@ class SecretaryBot(AccessMixin):
         handlers = {
             "/alert": self._alert, "/alerts": self._alerts, "/delete": self._delete,
             "/price": self._price, "/today": self._today, "/news": self._news,
-            "/newssample": self._news_sample, "/newsresult": self._news_result, "/latest": self._latest,
+            "/latest": self._latest,
         }
         handler = handlers.get(command)
         if handler is None:
@@ -210,12 +210,6 @@ class SecretaryBot(AccessMixin):
 
     def _news(self, chat_id, args):
         return self._page_news(0)
-
-    def _news_sample(self, chat_id, args):
-        return Reply(self.notifier.sample_text(result=args[:1] == ["result"]))
-
-    def _news_result(self, chat_id, args):
-        return Reply(self.notifier.sample_text(result=True))
 
     def _latest(self, chat_id, args):
         source = getattr(self.notifier, "data_provider", None)

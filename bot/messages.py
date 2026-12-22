@@ -546,27 +546,29 @@ def _news_block(item):
     return "\n".join(lines)
 
 
-def _news_body(title, thai_time, tpl, disclaimer, figures=None):
-    lines = [f"หัวข้อ: <b>{_e(title)}</b>", f"เวลาประกาศ: {_e(thai_time)} (เวลาไทย)"]
-    figures_text = _figures_line(figures, with_actual=False) if figures is not None else None
-    if figures_text:
-        lines.append(figures_text)
-    lines += ["", f"<b>คืออะไร:</b> {_e(tpl['what'])}"]
-    for head, text in tpl["scenarios"]:
-        lines.append(f"• <b>{_e(head)}:</b> {_e(text)}")
-    lines.append(f"หมายเหตุ: {_e(tpl['note'])}")
-    lines += ["", f"<i>{_e(disclaimer)}</i>"]
-    return lines
+def _news_alert(icon, subtitle, title, thai_time, tpl, disclaimer, figures, code):
+    # Telegram ปรับขนาดตัวอักษรไม่ได้ ใช้ตัวหนา/ตัวพิมพ์ใหญ่/กล่อง quote แบ่งระดับหัวข้อแทน
+    badge = _IMPACT_BADGE.get(figures.impact, "") if figures is not None else ""
+    lines = [_head(icon, "NEWS ALERT"), subtitle, LINE,
+             f"🇺🇸 <b>{_e(code)}</b>   {badge}".rstrip(), _e(title), f"🕐 {_e(thai_time)}", ""]
+    if figures is not None and (figures.forecast is not None or figures.previous is not None):
+        lines += ["📊 <b>ตัวเลข</b>",
+                  f"<blockquote>Forecast   <code>{_num(figures.forecast, figures.unit)}</code>\n"
+                  f"Previous   <code>{_num(figures.previous, figures.unit)}</code></blockquote>"]
+    # รวมทุกกรณีในกล่องเดียว กล่องแยกจะกว้างไม่เท่ากัน
+    cases = "\n\n".join(f"<b>{_e(case)}</b>\n{_e(gold)}\n<i>{_e(why)}</i>" for case, gold, why in tpl["scenarios"])
+    lines += ["🎯 <b>ผลต่อทอง</b>", f"<blockquote>{cases}</blockquote>", "",
+              f"📌 {_e(tpl['note'])}", f"<i>{_e(disclaimer)}</i>"]
+    return "\n".join(lines)
 
 
-def news_day_before(title, thai_time, tpl, disclaimer, figures=None):
-    head = ["📅 <b>GTQC | NEWS ALERT</b>", "ข่าวสำคัญภายใน 24 ชั่วโมง", LINE]
-    return "\n".join(head + _news_body(title, thai_time, tpl, disclaimer, figures))
+def news_day_before(title, thai_time, tpl, disclaimer, figures=None, code=""):
+    return _news_alert("📅", "<i>ข่าวสำคัญภายใน 24 ชั่วโมง</i>", title, thai_time, tpl, disclaimer, figures, code)
 
 
-def news_soon(title, thai_time, tpl, disclaimer, figures=None):
-    head = ["⏰ <b>GTQC | NEWS ALERT</b>", "อีกประมาณ 15 นาที มีข่าวสำคัญ", LINE]
-    return "\n".join(head + _news_body(title, thai_time, tpl, disclaimer, figures))
+def news_soon(title, thai_time, tpl, disclaimer, figures=None, code=""):
+    return _news_alert("⏰", "<b>อีก 15 นาทีข่าวออก เตรียมตัว!</b>", title, thai_time, tpl, disclaimer, figures,
+                       code)
 
 
 def news_result(item, disclaimer):

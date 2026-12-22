@@ -6,7 +6,8 @@ Telegram ──▶ bot/telegram_api ──▶ bot/handlers ──▶ storage/db 
                                         │                ▲
                                         ▼                │
 MT5 ◀── data/mt5 ◀────── services/alert_engine ──────────┘
-data/news_calendar.json ──▶ services/news_calendar ──▶ Telegram
+MT5 ──▶ mql5/GTQC_CalendarExport (EA) ──▶ gtqc_calendar.json ─┐
+                                    data/news_calendar.json ──┴▶ services/mt5_calendar ──▶ services/news_calendar ──▶ Telegram
 ```
 
 `main.py` ประกอบทุกส่วนเข้าด้วยกัน โดยมี 3 งานทำพร้อมกัน
@@ -24,6 +25,7 @@ data/news_calendar.json ──▶ services/news_calendar ──▶ Telegram
 - **ราคานิ่งเกิน 60 วินาที ถือว่าเชื่อไม่ได้** แจ้งผู้ใช้หนึ่งครั้ง และไม่สลับไปใช้ราคาจากแหล่งอื่น
 - **ข้ามข้อความที่ค้างตอนบอทปิด** กันคำสั่งเก่าถูกรันย้อนหลัง
 - **เทรนด์ใน `/today`** ใช้กฎง่ายๆ: High และ Low ของ 3 วันที่ปิดแล้วสูงขึ้นติดกันคือขาขึ้น ต่ำลงติดกันคือขาลง
+- **ปฏิทินข่าวส่งผ่านไฟล์** ไลบรารี MetaTrader5 ของ Python เรียกปฏิทินไม่ได้ จึงให้ EA ภาษา MQL5 เขียน JSON ไว้ให้ EA เขียนไฟล์ชั่วคราวก่อนแล้วค่อยแทนที่ บอทจึงไม่อ่านไฟล์ครึ่งๆ กลางๆ ถ้าไฟล์พังก็ยังใช้ปฏิทินที่กรอกเองต่อได้
 - **คำอธิบายข่าวเป็นเทมเพลตตายตัว** ผลลัพธ์คงที่ ไม่มีค่าใช้จ่าย และไม่ฟันธงทิศทางราคา
 
 ## การทดสอบ

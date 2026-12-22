@@ -25,10 +25,10 @@ def make_notifier(db, outbox, extra=()):
 
 
 def test_utc_to_thai_time_conversion():
-    assert format_thai_datetime(T) == "ศ. 4 ธ.ค. 20:30 น."
+    assert format_thai_datetime(T) == "ศ. 4 ธ.ค. 2569 · 20:30 น."
     # ข้ามวัน
     late = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
-    assert format_thai_datetime(late) == "ส. 5 ธ.ค. 03:00 น."
+    assert format_thai_datetime(late) == "ส. 5 ธ.ค. 2569 · 03:00 น."
 
 
 def test_parse_utc_requires_timezone():
@@ -140,10 +140,9 @@ def test_failed_send_is_retried_next_tick():
     assert n.tick(now=T - timedelta(hours=2)) == 0
 
 
-def test_upcoming_items_and_sample():
+def test_upcoming_items():
     db = make_db()
     n = make_notifier(db, Outbox())
     items = n.upcoming_items(now=T - timedelta(days=3))
-    assert items == [("ตัวเลขการจ้างงาน NFP", "ศ. 4 ธ.ค. 20:30 น.")]
+    assert items == [("ตัวเลขการจ้างงาน NFP", "ศ. 4 ธ.ค. 2569 · 20:30 น.")]
     assert n.upcoming_items(now=T - timedelta(days=20)) == []
-    assert "ตัวอย่าง" in n.sample_text()

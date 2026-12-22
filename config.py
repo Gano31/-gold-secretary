@@ -42,6 +42,9 @@ NEAR_DEFAULT_DOLLARS = _float("NEAR_DEFAULT_DOLLARS", 2.0)  # 0 = ปิด
 MAX_ALERTS_PER_CHAT = int(_float("MAX_ALERTS_PER_CHAT", 20))
 
 NEWS_FILE = os.getenv("NEWS_FILE", os.path.join(BASE_DIR, "data", "news_calendar.json"))
+# ไฟล์ที่ EA mql5/GTQC_CalendarExport.mq5 เขียน (โฟลเดอร์ Common\Files ของ MT5)
+MT5_CALENDAR_FILE = os.getenv("MT5_CALENDAR_FILE", "").strip() or os.path.join(
+    os.getenv("APPDATA", ""), "MetaQuotes", "Terminal", "Common", "Files", "gtqc_calendar.json")
 NEWS_CHECK_SECONDS = _float("NEWS_CHECK_SECONDS", 30)
 TZ_OFFSET_HOURS = _float("TZ_OFFSET_HOURS", 7)  # เวลาไทย
 # ไม่มี key ก็ใช้ได้ แต่จำกัด 25 ครั้ง/วัน

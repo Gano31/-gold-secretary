@@ -52,14 +52,3 @@ def test_effect_direction():
 def test_nfp_change_from_employment_level():
     index = {(2026, 10): 160000.0, (2026, 11): 160120.0, (2026, 12): 160300.0}
     assert nfp_snapshot(index, 2026, 12) == {"actual": 180, "previous": 120}
-
-
-def test_sample_result_message():
-    notifier, outbox, bls = make()
-    assert "NEWS RESULT" in notifier.sample_text(result=True)
-
-
-def test_newsresult_command():
-    from tests.helpers import make_bot
-    bot = make_bot()[0]
-    assert "NEWS RESULT" in bot.handle_message(1, "/newsresult")

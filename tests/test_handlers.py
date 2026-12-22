@@ -101,7 +101,7 @@ def test_price_today_news_stats_help():
     assert 1 in db.chat_ids()
     assert "ไม่เข้าใจ" in bot.handle_message(1, "/nonsense")
     assert "ไม่เข้าใจ" in bot.handle_message(1, "สวัสดี")
-    assert "ตัวอย่าง" in bot.handle_message(1, "/newssample")
+    assert "ไม่เข้าใจ" in bot.handle_message(1, "/newssample")
 
 
 def test_plain_alert_command_starts_button_workflow_not_usage():

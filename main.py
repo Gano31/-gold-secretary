@@ -2,12 +2,14 @@ import logging
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 
 import config
 from bot.handlers import SecretaryBot
 from bot.telegram_api import TelegramAPI, TelegramError
 from data.mt5 import MT5Provider
 from data.provider import ProviderError
+from services import mt5_calendar
 from services.alert_engine import AlertEngine
 from services.news_calendar import NewsNotifier, load_events
 from services.news_data import BlsProvider
@@ -18,16 +20,34 @@ logging.getLogger("urllib3").setLevel(logging.WARNING)
 log = logging.getLogger("main")
 
 
+_last_counts = None
+
+
 def load_news_events():
+    """ไฟล์ที่กรอกเอง + ไฟล์จาก MT5 ถ้าอันไหนพังก็ใช้อีกอันได้"""
+    global _last_counts
+    manual, auto = [], []
     try:
-        events = load_events(config.NEWS_FILE)
-        log.info("โหลดปฏิทินข่าว %d รายการ", len(events))
-        return events
+        manual = load_events(config.NEWS_FILE)
     except FileNotFoundError:
-        log.warning("ไม่พบไฟล์ปฏิทินข่าว %s (ระบบแจ้งเตือนข่าวจะไม่ทำงาน)", config.NEWS_FILE)
+        pass
     except ValueError as e:
-        log.error("ไฟล์ปฏิทินข่าวผิดรูปแบบ: %s (ระบบแจ้งเตือนข่าวจะไม่ทำงานจนกว่าจะแก้)", e)
-    return []
+        log.error("ไฟล์ปฏิทินข่าวผิดรูปแบบ: %s (ข้ามไฟล์นี้จนกว่าจะแก้)", e)
+    try:
+        auto = mt5_calendar.load_export(config.MT5_CALENDAR_FILE, datetime.now(timezone.utc))
+    except FileNotFoundError:
+        pass
+    except (ValueError, KeyError) as e:
+        log.error("ไฟล์ปฏิทินจาก MT5 ผิดรูปแบบ: %s", e)
+    events = mt5_calendar.merge(manual, auto)
+    counts = (len(manual), len(auto), len(events))
+    if counts != _last_counts:  # โหลดซ้ำทุก 5 นาที log เฉพาะตอนเปลี่ยน
+        log.info("ปฏิทินข่าว %d รายการ (กรอกเอง %d, จาก MT5 %d)", counts[2], counts[0], counts[1])
+        if not auto:
+            log.info("ยังไม่มีปฏิทินจาก MT5 (%s) ติดตั้ง EA ตาม README เพื่อดึงข่าวอัตโนมัติ",
+                     config.MT5_CALENDAR_FILE)
+        _last_counts = counts
+    return events
 
 
 def skip_pending_updates(api):
@@ -71,7 +91,8 @@ def main():
                          poll_seconds=config.POLL_SECONDS, reconnect_seconds=config.RECONNECT_SECONDS,
                          heartbeat_seconds=config.HEARTBEAT_SECONDS)
     notifier = NewsNotifier(db, load_news_events(), send_html,
-                            extra_chat_ids=config.TELEGRAM_OWNER_IDS,offset_hours=config.TZ_OFFSET_HOURS,
+                            extra_chat_ids=config.TELEGRAM_OWNER_IDS, offset_hours=config.TZ_OFFSET_HOURS,
+                            loader=load_news_events,
                             data_provider=BlsProvider(api_key=config.BLS_API_KEY,
                                                       # เว้นระยะไม่ให้เกินโควตา BLS ต่อวัน
                                                       retry_seconds=60 if config.BLS_API_KEY else 900))
@@ -89,9 +110,7 @@ def main():
         ("alert", "ตั้งแจ้งเตือนราคา"), ("alerts", "ดูแจ้งเตือนที่ตั้งไว้"), ("delete", "ลบแจ้งเตือน"),
         ("price", "ดูราคาปัจจุบัน"), ("today", "ข้อมูลรายวัน/เทรนด์"), ("news", "ข่าวที่จะมาถึง"),
         ("latest", "ตัวเลข CPI/NFP ล่าสุด"), ("cancel", "ยกเลิกการตั้งแจ้งเตือนที่ค้างอยู่"), ("help", "เมนูหลัก/วิธีใช้")]
-    admin_commands = commands + [
-        ("users", "จัดการผู้ใช้"), ("newssample", "ตัวอย่างข้อความเตือนข่าว"),
-        ("newsresult", "ตัวอย่างสรุปผลข่าว")]
+    admin_commands = commands + [("users", "จัดการผู้ใช้")]
     try:
         api.set_commands(commands)
         for owner_id in config.TELEGRAM_OWNER_IDS:

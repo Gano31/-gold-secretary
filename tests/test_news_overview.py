@@ -37,7 +37,7 @@ def test_before_release_shows_forecast_previous_and_countdown_without_calling_bl
     text = messages.news_overview(n.overview_items(now=RELEASE - timedelta(days=4, hours=23)))
     assert "คาดการณ์ 2.9% | ก่อนหน้า 3.0% | จริง —" in text
     assert "⏳ อีก 4 วัน 23 ชม." in text
-    assert "พฤ. 10 ธ.ค. 20:30 น." in text and cpi.calls == []
+    assert "พฤ. 10 ธ.ค. 2569 · 20:30 น." in text and cpi.calls == []
 
 
 def test_after_release_shows_actual_and_surprise():
@@ -72,7 +72,7 @@ def test_reminder_texts_include_figures_but_not_actual():
                forecast=2.9, previous=3.0)
     for kind in (DAY_BEFORE, SOON):
         text = n.build_text(ev, kind)
-        assert "คาดการณ์ 2.9% | ก่อนหน้า 3.0%" in text and "9.9" not in text
+        assert "<code>2.9%</code>" in text and "<code>3.0%</code>" in text and "9.9" not in text
     assert news_templates.DISCLAIMER in text
 
 

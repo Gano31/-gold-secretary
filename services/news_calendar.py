@@ -112,17 +112,22 @@ def load_events(path):
 
 def format_thai_datetime(dt_utc, offset_hours=7):
     local = dt_utc.astimezone(timezone(timedelta(hours=offset_hours)))
-    return f"{_WEEKDAYS_TH[local.weekday()]} {local.day} {_MONTHS_TH[local.month - 1]} {local:%H:%M} น."
+    return (f"{_WEEKDAYS_TH[local.weekday()]} {local.day} {_MONTHS_TH[local.month - 1]} {local.year + 543}"
+            f" · {local:%H:%M} น.")
 
 
 class NewsNotifier:
     """หลังพ้นช่วงแจ้งแล้วจะไม่ส่งย้อนหลัง"""
 
     def __init__(self, db, events, notify, extra_chat_ids=(), offset_hours=7,
-                 clock=lambda: datetime.now(timezone.utc), data_provider=None):
+                 clock=lambda: datetime.now(timezone.utc), data_provider=None,
+                 loader=None, reload_seconds=300):
         self.db = db
         self.data_provider = data_provider
         self.events = list(events)
+        self.loader = loader  # โหลดปฏิทินใหม่เป็นระยะ (ไฟล์จาก MT5 อัปเดตตลอด)
+        self.reload_seconds = reload_seconds
+        self._loaded_at = clock()
         self.notify = notify
         self.extra_chat_ids = [c for c in extra_chat_ids if c is not None]
         self.offset_hours = offset_hours
@@ -192,23 +197,23 @@ class NewsNotifier:
         when = format_thai_datetime(event.time_utc, self.offset_hours)
         builder = messages.news_day_before if kind == DAY_BEFORE else messages.news_soon
         figures = self._line(event, self._clock())
-        return builder(event.title, when, tpl, news_templates.DISCLAIMER, figures=figures)
-
-    def sample_text(self, result=False):
-        """ใช้กับ /newssample"""
-        if result:
-            ev = Event(id="sample", type="CPI", title="(ตัวอย่าง) ดัชนีราคาผู้บริโภค (CPI)",
-                       time_utc=self._clock(), forecast=3.0, previous=2.9, actual=3.2)
-            return messages.news_result(self._line(ev, self._clock()), news_templates.DISCLAIMER)
-        ev = Event(id="sample", type="CPI", title="(ตัวอย่าง) ดัชนีราคาผู้บริโภค (CPI)",
-                   time_utc=self._clock() + timedelta(minutes=15), forecast=2.9, previous=3.0)
-        return self.build_text(ev, SOON)
+        return builder(event.title, when, tpl, news_templates.DISCLAIMER, figures=figures, code=event.type)
 
     def upcoming_items(self, now=None, days=14):
         return [(e.title, format_thai_datetime(e.time_utc, self.offset_hours)) for e in self.upcoming(now, days)]
 
+    def _maybe_reload(self, now):
+        if self.loader is None or (now - self._loaded_at).total_seconds() < self.reload_seconds:
+            return
+        self._loaded_at = now
+        try:
+            self.events = list(self.loader())
+        except Exception:
+            log.exception("โหลดปฏิทินข่าวใหม่ไม่สำเร็จ (ใช้ชุดเดิม)")
+
     def tick(self, now=None):
         now = now or self._clock()
+        self._maybe_reload(now)
         chats = self.recipients()
         sent = 0
         released = [(e, RESULT) for e in self.recent(now, RESULT_HOURS)]
