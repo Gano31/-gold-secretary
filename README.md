@@ -27,6 +27,7 @@ Python · MetaTrader5 · Telegram Bot API (เรียกตรงผ่าน 
 | `/alerts` | ดูรายการที่ตั้งไว้ |
 | `/delete`, `/delete 2` | ลบแจ้งเตือน |
 | `/price`, `/today`, `/news` | ราคา, ข้อมูลรายวัน, ข่าว |
+| `/latest` | ตัวเลข CPI, NFP เดือนล่าสุดจาก BLS |
 | `/newssample`, `/newsresult` | ดูตัวอย่างข้อความเตือนข่าว, สรุปผล |
 | `/cancel`, `/help` | ยกเลิกขั้นตอนที่ค้าง, เมนูหลัก |
 

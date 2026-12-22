@@ -62,3 +62,34 @@ def test_provider_survives_fetch_error(monkeypatch):
         raise NewsDataError("down")
     monkeypatch.setattr(news_data, "fetch_index", boom)
     assert BlsProvider().get(2026, 11) == {"actual": None, "previous": None}
+
+def test_latest_uses_newest_month_and_caches(monkeypatch):
+    calls = []
+
+    def fake_fetch(series, year, api_key=None, **kw):
+        calls.append(series)
+        return parse_index(body(ROWS))
+
+    monkeypatch.setattr(news_data, "fetch_index", fake_fetch)
+    t = [0.0]
+    p = BlsProvider(retry_seconds=30, clock=lambda: t[0])
+    snap = p.latest("CPI", 2026)
+    assert (snap["year"], snap["month"]) == (2026, 12)
+    assert snap["actual"] == round((310.0 / 302.0 - 1) * 100, 1) and snap["previous"] == 2.7
+    t[0] = 3600; p.latest("CPI", 2026); assert len(calls) == 1
+    t[0] = 7 * 3600; p.latest("CPI", 2026); assert len(calls) == 2
+
+
+def test_latest_returns_none_on_error_then_retries(monkeypatch):
+    calls = []
+
+    def broken(series, year, api_key=None, **kw):
+        calls.append(year)
+        raise NewsDataError("down")
+
+    monkeypatch.setattr(news_data, "fetch_index", broken)
+    t = [0.0]
+    p = BlsProvider(retry_seconds=30, clock=lambda: t[0])
+    assert p.latest("NFP", 2026) is None
+    t[0] = 10; p.latest("NFP", 2026); assert len(calls) == 1
+    t[0] = 40; p.latest("NFP", 2026); assert len(calls) == 2

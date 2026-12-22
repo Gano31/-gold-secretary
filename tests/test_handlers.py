@@ -135,3 +135,20 @@ def test_multiple_owners():
     bot.handle_message(5, "/alert 3500")
     assert db.count_active_alerts(5) == 0
     db.close()
+
+
+class FakeBls:
+
+    def latest(self, kind, year):
+        if kind == "NFP":
+            return None
+        return {"year": 2026, "month": 11, "actual": 2.7, "previous": 3.0}
+
+
+def test_latest_shows_figures_and_handles_missing_source():
+    bot, db, provider, outbox = make_bot()
+    assert "ยังไม่ได้ตั้งค่า" in bot.handle_message(1, "/latest")
+    bot.notifier.data_provider = FakeBls()
+    reply = bot.handle_message(1, "/latest")
+    assert "พ.ย. 2026" in reply and "2.7%" in reply and "3.0%" in reply
+    assert "ดึงข้อมูลจาก BLS ไม่ได้" in reply

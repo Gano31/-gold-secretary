@@ -77,6 +77,7 @@ def help_text(near_default):
         "/price — ราคาล่าสุด",
         "/today — สรุปวันนี้",
         "/news — ข่าวเศรษฐกิจ",
+        "/latest — ตัวเลข CPI / NFP ล่าสุด",
         "/alert — ตั้งแจ้งเตือน (ตอบด้วยปุ่ม)",
         "/alerts — ดูรายการแจ้งเตือน",
         "/delete — ลบรายการ",
@@ -581,6 +582,28 @@ def news_result(item, disclaimer):
             lines.append("หมายเหตุ: ยังไม่มีค่าคาดการณ์ จึงเทียบกับครั้งก่อน")
     lines += ["ช่วงแรกราคาอาจสวิงสองทางก่อนเลือกทิศ", "", f"<i>{_e(disclaimer)}</i>"]
     return "\n".join(lines)
+
+
+_MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+
+
+def latest_figures(rows):
+    """rows: [(ชื่อ, snapshot หรือ None, หน่วย)]"""
+    lines = [_head("📊", "LATEST DATA"), LINE]
+    for title, snap, unit in rows:
+        lines.append(f"<b>{_e(title)}</b>")
+        if not snap:
+            lines += ["ดึงข้อมูลจาก BLS ไม่ได้ ลองใหม่ภายหลัง", ""]
+            continue
+        lines += [f"เดือน {_MONTHS_TH[snap['month'] - 1]} {snap['year']}",
+                  f"ล่าสุด <code>{_num(snap['actual'], unit)}</code> | ก่อนหน้า <code>{_num(snap['previous'], unit)}</code>",
+                  ""]
+    lines.append("<i>ที่มา: U.S. Bureau of Labor Statistics</i>")
+    return "\n".join(lines)
+
+
+def latest_unavailable():
+    return "ยังไม่ได้ตั้งค่าแหล่งข้อมูล BLS"
 
 
 def news_overview(items):

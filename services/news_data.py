@@ -108,3 +108,24 @@ class BlsProvider:
                 snap = hit[0] if hit else {"actual": None, "previous": None}
             self._cache[key] = (snap, now)
             return snap
+
+    def latest(self, kind, year, max_age=6 * 3600):
+        """เดือนล่าสุดที่ BLS มีข้อมูล คืน None ถ้าดึงไม่ได้ ตัวเลขออกเดือนละครั้งเลยแคชนาน"""
+        series, snapshot = _SOURCES[kind]
+        key = ("latest", kind)
+        with self._lock:
+            now = self._clock()
+            hit = self._cache.get(key)
+            if hit and now - hit[1] < (max_age if hit[0] else self._retry):
+                return hit[0]
+            try:
+                index = fetch_index(series, year, self._key)
+                ref_year, ref_month = max(index)
+                snap = dict(snapshot(index, ref_year, ref_month), year=ref_year, month=ref_month)
+            except (NewsDataError, ValueError) as e:  # ValueError = ไม่มีข้อมูลเลย
+                log.warning("ดึงค่า %s ล่าสุดจาก BLS ไม่สำเร็จ: %s", kind, e)
+                if hit and hit[0]:
+                    return hit[0]
+                snap = None
+            self._cache[key] = (snap, now)
+            return snap
