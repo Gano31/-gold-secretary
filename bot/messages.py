@@ -34,7 +34,7 @@ def _signed_money(x):
 
 
 def _head(icon, title, badge=""):
-    head = f"{icon} <b>GTQC | {title}</b>"
+    head = f"{icon} <b>GRANITE | {title}</b>"
     return f"{head}   {badge}" if badge else head
 
 
@@ -60,8 +60,8 @@ def _duration(seconds):
 def help_text(near_default):
     near = _usd(near_default) if near_default > 0 else "ปิด"
     return "\n".join([
-        "🥇 <b>GTQC GOLD MONITOR</b>",
-        "<b>ยินดีต้อนรับสู่ GTQC</b>",
+        "🥇 <b>GRANITE GOLD MONITOR</b>",
+        "<b>ยินดีต้อนรับสู่ GRANITE</b>",
         "<i>ระบบติดตามราคาทองคำ XAUUSD และแจ้งเตือนราคาอัตโนมัติ</i>",
         LINE,
         "📊 <b>ข้อมูลตลาด</b>",
@@ -384,7 +384,7 @@ def price_status(tick, idle_seconds, stale_after, checked_at=None):
     ]
     if checked_at:
         lines.append(f"🕒 ดึงข้อมูลเมื่อ {_e(checked_at)} น.")
-    lines.append("<i>ข้อมูลอ้างอิงจากระบบ GTQC</i>")
+    lines.append("<i>ข้อมูลอ้างอิงจากระบบ GRANITE</i>")
     return "\n".join(lines)
 
 
